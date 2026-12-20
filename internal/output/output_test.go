@@ -231,6 +231,52 @@ func TestCSVWriter(t *testing.T) {
 	}
 }
 
+func TestCSVWriter_NullAs(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opts []Option
+		want string
+	}{
+		{"default", nil, "a,b,c\n,,0\n,,\"a,b\"\n"},
+		{"empty marker", []Option{NullAs("")}, "a,b,c\n,\"\",0\n,,\"a,b\"\n"},
+		{"collision", []Option{NullAs("0"), Delimiter(';')}, "a;b;c\n0;\"\";\"0\"\n0;0;a,b\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			w, err := New("csv", 0, &buf, tc.opts...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Write([]interface{}{
+				&record.Object{Keys: []string{"a", "b", "c"}, Values: []interface{}{nil, "", 0}},
+				map[string]interface{}{"c": "a,b"},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if got := buf.String(); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCSVWriter_NullAsPreservesQuoting(t *testing.T) {
+	var buf bytes.Buffer
+	w, err := New("csv", 0, &buf, NullAs("NULL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []interface{}{nil, "NULL", " leading", "say \"hi\"\nnext"} {
+		if err := w.WriteOne(map[string]interface{}{"value": v}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := "value\nNULL\n\"NULL\"\n\" leading\"\n\"say \"\"hi\"\"\nnext\"\n"
+	if got := buf.String(); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestCSVWriter_Errors(t *testing.T) {
 	w := NewCSVWriter(&bytes.Buffer{}, ';')
 	if err := w.WriteOne(map[string]interface{}{"a": 1}); err != nil {
