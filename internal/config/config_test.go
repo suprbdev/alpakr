@@ -370,6 +370,11 @@ func TestLoadOutput_Invalid(t *testing.T) {
 	for name, output := range map[string]string{
 		"negative indent": "indent: -1",
 		"unknown format":  "format: xml",
+		"comma in null":   "format: csv\n  null_as: 'a,b'",
+		"delimiter":       "format: csv\n  delimiter: ';'\n  null_as: ';'",
+		"quote in null":   "format: csv\n  null_as: '\"'",
+		"newline in null": "format: csv\n  null_as: \"\\n\"",
+		"end marker":      "format: csv\n  null_as: '\\.'",
 	} {
 		_, err := loadString(t, `
 version: "1"
@@ -500,7 +505,7 @@ func TestLoadStrict_UnknownKeys(t *testing.T) {
 		"source": {"source:\n  path: x.json\n  hedaers: {a: b}\nhandlers:\n  root:\n    fields:\n      a: \".a\"\n",
 			`line 4: unknown key "hedaers" in source`},
 		"output": {"output:\n  indnet: 2\nhandlers:\n  root:\n    fields:\n      a: \".a\"\n",
-			`line 3: unknown key "indnet" in output (valid keys: format, indent, file, delimiter)`},
+			`line 3: unknown key "indnet" in output (valid keys: format, indent, file, delimiter, null_as)`},
 		"field": {"handlers:\n  root:\n    fields:\n      loc:\n        handler: root\n        inptu: \".x\"\n",
 			`line 7: unknown key "inptu" in field (valid keys: handler, input, fields)`},
 		"nested inline field": {"handlers:\n  root:\n    fields:\n      loc:\n        fields:\n          city:\n            fields: {a: \".a\"}\n            extra: 1\n",

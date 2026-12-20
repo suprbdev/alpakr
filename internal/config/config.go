@@ -84,10 +84,11 @@ func (s SourceConfig) TimeoutDuration() time.Duration {
 }
 
 type OutputConfig struct {
-	Format    string `yaml:"format"`
-	Indent    *int   `yaml:"indent"` // nil = default (2); 0 = compact
-	File      string `yaml:"file"`
-	Delimiter string `yaml:"delimiter"` // csv only: single character; default ","
+	Format    string  `yaml:"format"`
+	Indent    *int    `yaml:"indent"` // nil = default (2); 0 = compact
+	File      string  `yaml:"file"`
+	Delimiter string  `yaml:"delimiter"` // csv only: single character; default ","
+	NullAs    *string `yaml:"null_as"`   // csv only: unquoted marker for nulls
 }
 
 // DelimiterRune returns the CSV delimiter, or ',' when unset.

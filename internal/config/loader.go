@@ -68,6 +68,11 @@ func validate(cfg *Config, configPath string) error {
 	if err := checkDelimiter("output", cfg.Output.Delimiter); err != nil {
 		return err
 	}
+	if m := cfg.Output.NullAs; m != nil {
+		if strings.ContainsRune(*m, cfg.Output.DelimiterRune()) || strings.ContainsAny(*m, "\"\r\n") || *m == `\.` {
+			return fmt.Errorf("config: output.null_as cannot be the end marker \\. or contain the CSV delimiter, quotes or line breaks")
+		}
+	}
 	for name := range cfg.Vars {
 		if err := CheckVarName(name); err != nil {
 			return fmt.Errorf("config: vars: %w", err)
