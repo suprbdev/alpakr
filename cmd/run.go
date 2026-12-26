@@ -275,7 +275,11 @@ func writeOutput(cfg *config.Config, live *liveOutput, write func(w output.Write
 		live.w = sink.buf
 		defer func() { live.w = nil }()
 	}
-	w, err := output.New(cfg.Output.Format, *cfg.Output.Indent, sink, output.Delimiter(cfg.Output.DelimiterRune()))
+	opts := []output.Option{output.Delimiter(cfg.Output.DelimiterRune())}
+	if cfg.Output.NullAs != nil {
+		opts = append(opts, output.NullAs(*cfg.Output.NullAs))
+	}
+	w, err := output.New(cfg.Output.Format, *cfg.Output.Indent, sink, opts...)
 	if err != nil {
 		return err
 	}

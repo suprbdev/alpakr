@@ -1,6 +1,7 @@
 package output
 
 import (
+	"bytes"
 	"encoding/csv"
 	"fmt"
 	"io"
@@ -17,16 +18,29 @@ import (
 type CSVWriter struct {
 	w      *csv.Writer
 	header []string
-	index  map[string]int
+	index  map[string]struct{}
+	nullAs *string
+	out    io.Writer
+	rowBuf *bytes.Buffer
 }
 
 // NewCSVWriter returns a CSVWriter using delimiter (',' when zero).
 func NewCSVWriter(out io.Writer, delimiter rune) *CSVWriter {
-	w := csv.NewWriter(out)
-	if delimiter != 0 {
-		w.Comma = delimiter
+	return newCSVWriter(out, delimiter, nil)
+}
+
+func newCSVWriter(out io.Writer, delimiter rune, nullAs *string) *CSVWriter {
+	c := &CSVWriter{nullAs: nullAs}
+	if nullAs != nil {
+		c.out = out
+		c.rowBuf = new(bytes.Buffer)
+		out = c.rowBuf
 	}
-	return &CSVWriter{w: w}
+	c.w = csv.NewWriter(out)
+	if delimiter != 0 {
+		c.w.Comma = delimiter
+	}
+	return c
 }
 
 // Write writes an array result one row per element, or a single object as
@@ -66,33 +80,71 @@ func (c *CSVWriter) row(v interface{}) error {
 	}
 	if c.header == nil {
 		c.header = keys
-		c.index = make(map[string]int, len(keys))
-		for i, k := range keys {
-			c.index[k] = i
+		c.index = make(map[string]struct{}, len(keys))
+		for _, k := range keys {
+			c.index[k] = struct{}{}
 		}
 		if err := c.w.Write(keys); err != nil {
 			return err
 		}
 	}
-	cells := make([]string, len(c.header))
 	if o, ok := v.(*record.Object); ok && sameKeys(o.Keys, c.header) {
-		for i, val := range o.Values {
-			if cells[i], err = csvCell(val); err != nil {
-				return err
-			}
-		}
-		return c.w.Write(cells)
+		return c.writeCells(func(i int) interface{} { return o.Values[i] })
 	}
 	for _, k := range keys {
-		i, ok := c.index[k]
-		if !ok {
+		if _, ok := c.index[k]; !ok {
 			return fmt.Errorf("encoding CSV: record field %q is not in the header (columns come from the first record)", k)
 		}
-		if cells[i], err = csvCell(get(k)); err != nil {
+	}
+	return c.writeCells(func(i int) interface{} { return get(c.header[i]) })
+}
+
+func (c *CSVWriter) writeCells(value func(int) interface{}) error {
+	if c.nullAs != nil {
+		return c.writeMarked(value, *c.nullAs)
+	}
+	cells := make([]string, len(c.header))
+	for i := range cells {
+		cell, err := csvCell(value(i))
+		if err != nil {
 			return err
 		}
+		cells[i] = cell
 	}
 	return c.w.Write(cells)
+}
+
+// encoding/csv cannot force quotes around empty strings or literal markers.
+// Write those fields explicitly, leaving all other escaping to encoding/csv.
+func (c *CSVWriter) writeMarked(value func(int) interface{}, marker string) error {
+	c.w.Flush() // include the header, if any, before writing directly to rowBuf
+	for i := range c.header {
+		if i > 0 {
+			c.rowBuf.WriteRune(c.w.Comma)
+		}
+		v := value(i)
+		cell, err := csvCell(v)
+		if err != nil {
+			return err
+		}
+		switch {
+		case v == nil:
+			c.rowBuf.WriteString(marker)
+		case cell == "" || cell == marker:
+			c.rowBuf.WriteByte('"')
+			c.rowBuf.WriteString(cell)
+			c.rowBuf.WriteByte('"')
+		default:
+			if err := c.w.Write([]string{cell}); err != nil {
+				return err
+			}
+			c.w.Flush()
+			c.rowBuf.Truncate(c.rowBuf.Len() - 1) // remove the single-field record's newline
+		}
+	}
+	c.rowBuf.WriteByte('\n')
+	_, err := c.rowBuf.WriteTo(c.out)
+	return err
 }
 
 // sameKeys reports whether a and b are the same shared key slice, as for

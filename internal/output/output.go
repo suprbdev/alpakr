@@ -40,10 +40,14 @@ type Option func(*options)
 
 type options struct {
 	delimiter rune
+	nullAs    *string
 }
 
 // Delimiter sets the CSV field delimiter (default ',').
 func Delimiter(r rune) Option { return func(o *options) { o.delimiter = r } }
+
+// NullAs sets the unquoted CSV null marker and quotes empty strings.
+func NullAs(marker string) Option { return func(o *options) { o.nullAs = &marker } }
 
 // New returns a Writer for format that writes to out: "json", "yaml" (or
 // "yml"), "ndjson" (or "jsonl") or "csv". indent sets JSON indentation in
@@ -58,7 +62,7 @@ func New(format string, indent int, out io.Writer, opts ...Option) (Writer, erro
 	}
 	switch strings.ToLower(format) {
 	case "csv":
-		return NewCSVWriter(out, o.delimiter), nil
+		return newCSVWriter(out, o.delimiter, o.nullAs), nil
 	case "json":
 		return &JSONWriter{Indent: indent, Out: out}, nil
 	case "ndjson", "jsonl":

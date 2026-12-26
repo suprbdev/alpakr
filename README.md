@@ -212,6 +212,16 @@ Pages are fetched lazily, so `--limit` stops further requests. Configured header
 
 `.csv` (and tab-separated `.tsv`) sources stream row by row, like NDJSON: each row is an object keyed by the header, and every value is a string — convert with `to_int`, `to_float` or `tonumber`. `-f csv` writes one row per record with the header taken from the fields in config order; nested values become compact JSON. See [`examples/csv`](./examples/csv).
 
+By default, nulls and empty strings both produce empty CSV fields. To tell them apart when loading with PostgreSQL `COPY`, set a null marker:
+
+```yaml
+output:
+  format: csv
+  null_as: '\N'
+```
+
+With `COPY ... WITH (FORMAT csv, HEADER, NULL '\N')`, an unquoted `\N` represents a null or missing value, `""` an empty string, and `"\N"` the literal string `\N`. Set `null_as: ''` for PostgreSQL's default CSV null marker. The marker must not contain the delimiter, double quotes or line breaks, or be `\.`. This option only affects output.
+
 ### Field values
 
 Each field value is one of:

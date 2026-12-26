@@ -944,6 +944,26 @@ handlers:
 	}
 }
 
+func TestRun_CSVNullAs(t *testing.T) {
+	dataFile := writeTemp(t, "data.json", `[{"n":null},{"n":""},{"n":"\\N"},{"n":"a,b"}]`)
+	cfgFile := writeTemp(t, "alpakr.yaml", `
+source:
+  path: `+dataFile+`
+output:
+  format: csv
+  null_as: '\N'
+handlers:
+  root:
+    each: true
+    fields:
+      name: ".n"
+`)
+	want := "name\n\\N\n\"\"\n\"\\N\"\n\"a,b\"\n"
+	if got := runWithArgs(t, "run", "-c", cfgFile); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestRun_PaginatedSource(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Query().Get("cursor") {
