@@ -215,14 +215,30 @@ func (ps *Pages) run(code *gojq.Code, page interface{}, meta map[string]interfac
 	return v, nil
 }
 
-// sameOrigin reports whether a and b share scheme, host and port.
+// sameOrigin reports whether a and b share scheme, host and port. A missing
+// port equals the scheme's default.
 func sameOrigin(a, b string) bool {
 	ua, err1 := url.Parse(a)
 	ub, err2 := url.Parse(b)
 	if err1 != nil || err2 != nil {
 		return false
 	}
-	return strings.EqualFold(ua.Scheme, ub.Scheme) && strings.EqualFold(ua.Host, ub.Host)
+	return strings.EqualFold(ua.Scheme, ub.Scheme) &&
+		strings.EqualFold(ua.Hostname(), ub.Hostname()) &&
+		effectivePort(ua) == effectivePort(ub)
+}
+
+func effectivePort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http":
+		return "80"
+	case "https":
+		return "443"
+	}
+	return ""
 }
 
 func readPage(resp *Response, format string) (interface{}, error) {

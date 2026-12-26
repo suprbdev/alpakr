@@ -1,7 +1,9 @@
 package source
 
 import (
+	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -148,5 +150,63 @@ func TestPages_Errors(t *testing.T) {
 	}
 	if _, err := CompilePagination(".[[[", "", nil); err == nil {
 		t.Error("expected compile error")
+	}
+}
+
+func TestPages_HeadersKeptOnExplicitDefaultPort(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get("X-Api-Version"))
+		next := "null"
+		if r.URL.Query().Get("page") == "1" {
+			next = `"http://api.example.com:80/?page=2"`
+		}
+		_, _ = fmt.Fprintf(w, `{"next":%s}`, next)
+	}))
+	defer srv.Close()
+	orig := http.DefaultTransport
+	defer func() { http.DefaultTransport = orig }()
+	http.DefaultTransport = &http.Transport{
+		DisableKeepAlives: true,
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+		},
+	}
+
+	p, err := CompilePagination(".next", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := URLSource{URL: "http://api.example.com/?page=1", Headers: map[string]string{"X-Api-Version": "2"}}
+	collect(t, NewPages(src, "json", p, 0))
+	if strings.Join(got, ",") != "2,2" {
+		t.Errorf("X-Api-Version per request = %q, want 2 on both", got)
+	}
+}
+
+func TestSameOrigin(t *testing.T) {
+	for _, tt := range []struct {
+		a, b string
+		want bool
+	}{
+		{"https://api.example.com/a", "https://api.example.com:443/b", true},
+		{"http://api.example.com:80/", "http://api.example.com/", true},
+		{"HTTPS://API.example.com/", "https://api.example.com:443/", true},
+		{"https://api.example.com:/", "https://api.example.com/", true},
+		{"http://[::1]/", "http://[::1]:80/", true},
+		{"http://api.example.com:8080/", "http://api.example.com:8080/", true},
+		{"https://api.example.com/", "https://api.example.com:8443/", false},
+		{"https://api.example.com/", "https://api.example.com:80/", false},
+		{"http://api.example.com/", "https://api.example.com/", false},
+		{"http://api.example.com:443/", "https://api.example.com:443/", false},
+		{"https://api.example.com/", "https://other.example.com/", false},
+		{"https://api.example.com/", "://bad", false},
+	} {
+		if got := sameOrigin(tt.a, tt.b); got != tt.want {
+			t.Errorf("sameOrigin(%q, %q) = %v, want %v", tt.a, tt.b, got, tt.want)
+		}
+		if got := sameOrigin(tt.b, tt.a); got != tt.want {
+			t.Errorf("sameOrigin(%q, %q) = %v, want %v", tt.b, tt.a, got, tt.want)
+		}
 	}
 }
